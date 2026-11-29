@@ -62,9 +62,18 @@ A square opening potentially reduces the unused angular engagement positions;
 that fact alone does not prove lower backlash or better control. Compare real
 part clearances, pin head geometry, and reversal hysteresis before choosing.
 
-The two sketches use the same nominal 7.05-mm mouth width and 4-deg wall draft
-purely to hold other variables constant. These are *prototype settings*, not
-manufacturing dimensions. Both can be changed centrally in
-`cad/adapter_geometry.py` and regenerated. The native FreeCAD test runner is
-`tests/run_freecad.sh`; testing procedure and unresolved gates are in
-`docs/testing.md`.
+Both socket styles start with a 7.05 mm mouth and 4° wall draft to make
+the geometry comparable. These prototype settings retain their unverified
+fit status. To change a saved v1 FreeCAD model, select **Adapter parameters**
+and edit `MouthAcrossFlatsUnverified`, `CavityDepth`, or `WallDraft` in the
+Data tab. The roof width and sketch positions follow those inputs. Edit stock
+lengths on the **Barrel** and **Pilot** pads. `cad/adapter_geometry.py` still
+supplies the initial parameters when generating new documents.
+
+Recompute and inspect **Reference envelope and design checks** after editing.
+Its read-only dimensions show the derived adapter height, axial clearance,
+blind-roof thickness and socket wall at the mouth. Restore valid inputs if
+`WithinDesignLimits` becomes false. FreeCAD can still display a shape when a
+design limit fails, such as an adapter extending past the axial envelope.
+The repository exporter checks this flag and the native single solid before
+writing output. See [testing.md](testing.md) for the native check.

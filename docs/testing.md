@@ -40,6 +40,11 @@ The original adapter suite has eight native cases, covering **both** square and 
 - Regeneration after changing the mouth dimension
 - `.FCStd` save, close and reopen; STEP export and import/volume agreement; invalid parameters rejected before creating a document
 
+The saved-document tests also edit both socket profiles, recompute the
+blind roof, save and reopen the modified model, and restore the baseline
+dimensions. The native limit check rejects a valid solid that extends past
+its axial envelope and recovers after the envelope is corrected.
+
 The runner **deletes the previous result** before running. It errors if FreeCAD is
 missing, if a test failed or was skipped, or if no genuine result was written.
 Evidence is `build/freecad-test/result.json` and `unittest.log`. After passing,
