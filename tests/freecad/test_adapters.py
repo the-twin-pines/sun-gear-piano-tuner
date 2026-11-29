@@ -9,8 +9,8 @@ import tempfile
 import unittest
 import FreeCAD as App
 import Part
-from cad.adapter_geometry import DEFAULT
-from cad.freecad_adapter import build_adapter, export_adapter
+from cad.adapter_geometry import DEFAULT, outline_points
+from cad.freecad_adapter import build_adapter, validate_adapter
 
 
 class FreeCADAdapterTests(unittest.TestCase):
@@ -93,15 +93,92 @@ class FreeCADAdapterTests(unittest.TestCase):
             with self.subTest(style=style):
                 doc, body, _ = self.build(style)
                 pilot = doc.getObject('Pilot')
+                refs = doc.ReferenceEnvelope
                 original = body.Shape.BoundBox.ZMax
                 pilot.Length = DEFAULT.pilot_length + 1.0
                 doc.recompute()
                 self.assertTrue(body.Shape.isValid())
                 self.assertEqual(len(body.Shape.Solids), 1)
                 self.assertAlmostEqual(body.Shape.BoundBox.ZMax, original + 1.0, places=4)
+                self.assertAlmostEqual(refs.AdapterTop.Value, body.Shape.BoundBox.ZMax)
+                self.assertAlmostEqual(refs.RemainingDepthAboveAdapter.Value,
+                                       DEFAULT.box_depth - body.Shape.BoundBox.ZMax)
                 pilot.Length = DEFAULT.pilot_length
                 doc.recompute()
                 self.assertAlmostEqual(body.Shape.BoundBox.ZMax, original, places=4)
+
+    def test_saved_model_mouth_edit_updates_the_blind_loft(self):
+        for style in ('square', 'star'):
+            with self.subTest(style=style):
+                doc, body, _ = self.build(style)
+                nominal_volume = body.Shape.Volume
+                native = Path(self.temp.name) / ('SunGear_' + style + '_editable.FCStd')
+                doc.saveAs(str(native))
+                App.closeDocument(doc.Name)
+                doc = App.openDocument(str(native))
+                body = doc.SocketAdapter
+                params = doc.AdapterParameters
+                refs = doc.ReferenceEnvelope
+                self.assertTrue(doc.SocketMouth.FullyConstrained)
+                self.assertTrue(doc.SocketRoof.FullyConstrained)
+                self.assertIn(refs.getEditorMode('MouthAcrossFlatsUnverified'), [1, ['ReadOnly']])
+
+                widened = replace(DEFAULT, mouth_across_flats=7.25, cavity_depth=12)
+                params.MouthAcrossFlatsUnverified = widened.mouth_across_flats
+                validate_adapter(doc)
+                self.assertLess(body.Shape.Volume, nominal_volume)
+                params.CavityDepth = widened.cavity_depth
+                validate_adapter(doc)
+                self.assertTrue(refs.WithinDesignLimits)
+                for sketch, width in [
+                    (doc.SocketMouth, widened.mouth_across_flats),
+                    (doc.SocketRoof, widened.roof_across_flats),
+                ]:
+                    for edge, (x, y) in zip(sketch.Geometry, outline_points(style, width)):
+                        self.assertAlmostEqual(edge.StartPoint.x, x, places=6)
+                        self.assertAlmostEqual(edge.StartPoint.y, y, places=6)
+                self.assertAlmostEqual(refs.RoofAcrossFlatsUnverified.Value, widened.roof_across_flats)
+                self.assertAlmostEqual(refs.BlindRoofThickness.Value, widened.barrel_length - widened.cavity_depth)
+                self.assertAlmostEqual(doc.SocketRoof.Placement.Base.z,
+                                       widened.seated_bottom + widened.cavity_depth)
+                self.assertLess(body.Shape.Volume, nominal_volume)
+                edited_volume = body.Shape.Volume
+                doc.save()
+                App.closeDocument(doc.Name)
+
+                doc = App.openDocument(str(native))
+                body = validate_adapter(doc)
+                self.assertAlmostEqual(body.Shape.Volume, edited_volume, places=4)
+                doc.AdapterParameters.MouthAcrossFlatsUnverified = DEFAULT.mouth_across_flats
+                doc.AdapterParameters.CavityDepth = DEFAULT.cavity_depth
+                validate_adapter(doc)
+                self.assertAlmostEqual(body.Shape.Volume, nominal_volume, places=4)
+                doc.save()
+                App.closeDocument(doc.Name)
+                doc = App.openDocument(str(native))
+                self.assertAlmostEqual(validate_adapter(doc).Shape.Volume, nominal_volume, places=4)
+                App.closeDocument(doc.Name)
+
+    def test_native_parameter_edit_updates_axis_and_limits(self):
+        doc, body, _ = self.build('square')
+        doc.AdapterParameters.ExposedPinLength = DEFAULT.exposed_pin_length + 1
+        doc.Barrel.Length = DEFAULT.barrel_length + 2
+        doc.AdapterParameters.BoxDepth = 120
+        validate_adapter(doc)
+        self.assertAlmostEqual(body.Shape.BoundBox.ZMin, DEFAULT.seated_bottom + 1)
+        self.assertAlmostEqual(body.Shape.BoundBox.ZMax, DEFAULT.seated_top + 3)
+        self.assertAlmostEqual(doc.ReferenceEnvelope.AdapterTop.Value, DEFAULT.seated_top + 3)
+        self.assertAlmostEqual(doc.PinLengthGuide.Shape.Length, DEFAULT.exposed_pin_length + 1)
+        self.assertAlmostEqual(doc.AxialEnvelopeGuide.Shape.Length, 120)
+        doc.AdapterParameters.BoxDepth = 20
+        with self.assertRaisesRegex(ValueError, 'outside its design limits'):
+            validate_adapter(doc)
+        self.assertFalse(doc.ReferenceEnvelope.WithinDesignLimits)
+        self.assertLess(doc.ReferenceEnvelope.RemainingDepthAboveAdapter.Value, 0)
+        self.assertTrue(body.Shape.isValid())
+        doc.AdapterParameters.BoxDepth = 120
+        self.assertEqual(validate_adapter(doc).Name, 'SocketAdapter')
+        self.assertTrue(doc.ReferenceEnvelope.WithinDesignLimits)
 
     def test_parameters_regenerate_native_geometry(self):
         wider = replace(DEFAULT, mouth_across_flats=7.25)
