@@ -83,3 +83,46 @@ parameter-regeneration smoke tests.
 **Acceptance boundary:** CI may certify FreeCAD's pitch-layout geometry and
 serialization only. It must not report working teeth, transmission accuracy,
 strength or suitability to tune a piano without physical engineering evidence.
+
+## Static FreeCAD clearance screen
+
+Run `cad/generate_clearance_models.py` inside FreeCAD to generate the six
+pitch-layout overlays at a selected pose. From the repository root, this
+headless example uses the explicitly synthetic test observations.
+
+```sh
+QT_QPA_PLATFORM=offscreen \
+SUN_GEAR_OBSTRUCTIONS=tests/freecad/fixtures/synthetic-clearance.tsv \
+SUN_GEAR_ROTATION_DEG=90 \
+freecad -c cad/generate_clearance_models.py
+```
+
+Enter each observed straight pin, string or other cylindrical span as one TSV
+row. Use the selected tuning pin's exposed base as the origin and its axis
+toward the visible end as +Z. Pick a repeatable +X landmark and record its
+identity in the measurement notes. Each row carries its observation name,
+source, two centerline endpoints, radius and uncertainty in millimetres.
+Record how the uncertainty was obtained. An absent file produces
+`NO_OBSERVATIONS`.
+
+Angles follow the right-hand rule about +Z. Zero axial offset is the seated
+design pose. Set `SUN_GEAR_AXIAL_OFFSET_MM` to screen a translated approach pose.
+Each invocation independently screens a static pose. The report gives the
+remaining axial envelope in millimetres. Negative values indicate excess
+height. `SUN_GEAR_CLEARANCE_DIR` sets the output directory, which defaults to
+`build/clearance`. Use separate directories to keep several poses.
+
+The overlay uses the actual socket body and a conservative package envelope
+beginning at the drive support plane. The envelope is cylindrical for each
+planetary layout and rectangular for the folded layout. The table records the
+two component names, the obstruction, its source, the nominal distance and the
+intersection volume. A positive volume greater than 0.000001 mm³ is
+`NOMINAL_OVERLAP`. Otherwise, distance within the stated observation
+uncertainty plus 0.000001 mm is `WITHIN_UNCERTAINTY`. Larger distances are
+`CLEAR_OF_OBSERVATION`.
+
+The result applies only to the represented spans and static pose. A nominal
+overlap with the conservative drive envelope calls for checking a more detailed
+layout. The modeled regions exclude the continuous approach, unrecorded
+obstructions and unmodeled drive components. The example TSV contains
+synthetic dimensions. Piano measurements and physical fit remain open.
