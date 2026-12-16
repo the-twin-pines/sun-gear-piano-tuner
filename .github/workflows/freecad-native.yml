@@ -1,7 +1,7 @@
 name: FreeCAD native adapter tests
 on:
   push:
-    branches: [main]
+    branches: [sun-gear-piano-tuner]
   pull_request:
   workflow_dispatch:
 permissions:
